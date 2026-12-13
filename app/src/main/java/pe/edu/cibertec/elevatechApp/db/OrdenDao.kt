@@ -14,11 +14,12 @@ class OrdenDao(context: Context) {
 
     private val helper = ElevaTechDbHelper.obtener(context)
 
-    /** Todas las órdenes guardadas, por fecha programada. */
+    /** Órdenes activas (Pendiente / En proceso), por fecha programada. */
     fun listar(): ResultadoDb<List<Orden>> {
         return try {
             val cursor = helper.readableDatabase.rawQuery(
-                "SELECT $COLUMNAS FROM orden ORDER BY fechaProgramada, idOrden", null
+                "SELECT $COLUMNAS FROM orden WHERE estado != ? ORDER BY fechaProgramada, idOrden",
+                arrayOf(ReglasOrden.COMPLETADA)
             )
             ResultadoDb(true, leerOrdenes(cursor))
         } catch (e: SQLException) {
@@ -27,17 +28,17 @@ class OrdenDao(context: Context) {
         }
     }
 
-    /** BUSCAR: filtra con LIKE por cliente, tipo de equipo, código de equipo y estado. */
+    /** BUSCAR: filtra con LIKE por cliente, tipo de equipo, código de equipo y estado (incluye Completadas). */
     fun buscar(texto: String): ResultadoDb<List<Orden>> {
         return try {
             val patron = "%" + escaparLike(texto) + "%"
             val cursor = helper.readableDatabase.rawQuery(
                 "SELECT $COLUMNAS FROM orden " +
-                    "WHERE cliente LIKE ? ESCAPE '\\' " +
-                    "OR equipoTipo LIKE ? ESCAPE '\\' " +
-                    "OR equipoCodigo LIKE ? ESCAPE '\\' " +
-                    "OR estado LIKE ? ESCAPE '\\' " +
-                    "ORDER BY fechaProgramada, idOrden",
+                        "WHERE cliente LIKE ? ESCAPE '\\' " +
+                        "OR equipoTipo LIKE ? ESCAPE '\\' " +
+                        "OR equipoCodigo LIKE ? ESCAPE '\\' " +
+                        "OR estado LIKE ? ESCAPE '\\' " +
+                        "ORDER BY fechaProgramada, idOrden",
                 arrayOf(patron, patron, patron, patron)
             )
             ResultadoDb(true, leerOrdenes(cursor))
@@ -61,13 +62,34 @@ class OrdenDao(context: Context) {
         }
     }
 
-    /**
-     * Guarda lo que devolvió la API al pulsar "Actualizar órdenes", todo en una transacción:
-     * - inserta o actualiza cada orden por idOrden (no se duplican);
-     * - una orden con inspección guardada conserva su estado local;
-     * - borra las órdenes locales que ya no vienen y no tienen inspección (ReglasOrden).
-     * Devuelve false si la base de datos falló; en ese caso no se guarda nada.
-     */
+    /** Limpia las órdenes locales y sus inspecciones ya sincronizadas cuando inicia sesión otro técnico. */
+    fun limpiarDatosDeOtroTecnico(): Boolean {
+        return try {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                val idsPendientesSync = leerIds(db, "SELECT idOrden FROM inspeccion WHERE sincronizada = 0")
+                if (idsPendientesSync.isEmpty()) {
+                    db.delete("evidencia", null, null)
+                    db.delete("item", null, null)
+                    db.delete("inspeccion", null, null)
+                    db.delete("orden", null, null)
+                } else {
+                    val placeholders = idsPendientesSync.joinToString(",") { "?" }
+                    val args = idsPendientesSync.map { it.toString() }.toTypedArray()
+                    db.delete("orden", "idOrden NOT IN ($placeholders)", args)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            true
+        } catch (e: SQLException) {
+            Log.e(TAG, "No se pudieron limpiar los datos del técnico anterior", e)
+            false
+        }
+    }
+
     fun guardarOrdenesDelServidor(ordenes: List<Orden>): Boolean {
         return try {
             val db = helper.writableDatabase
