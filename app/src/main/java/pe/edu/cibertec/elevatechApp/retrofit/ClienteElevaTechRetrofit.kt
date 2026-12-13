@@ -9,21 +9,20 @@ import java.util.concurrent.TimeUnit
 object ClienteElevaTechRetrofit {
 
     /**
-     * URL base de la API de ElevaTech. Es el único lugar donde aparece.
-     * 10.0.2.2 es la computadora vista desde el emulador de Android.
-     * Para un celular real se cambia por la IP de la computadora en la red local
-     * (por ejemplo "http://192.168.1.50:5080/"), con la API escuchando en 0.0.0.0:5080.
+     * URL base de la API de ElevaTech en producción (Azure App Service).
+     * Retrofit requiere que termine siempre con barra diagonal "/".
      */
-    private const val URL_BASE = "http://10.0.2.2:5080/"
+
+    private const val URL_BASE = "https://elevatech-api-2026-fre3adfngtauc3au.chilecentral-01.azurewebsites.net/"
 
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor { cadena ->
-            val token=pe.edu.cibertec.elevatechApp.Sesion.token(pe.edu.cibertec.elevatechApp.ElevaTechApplication.instancia)
-            val pedido=cadena.request().newBuilder()
-            if(token.isNotBlank()) pedido.header("Authorization", "Bearer "+token)
+            val token = pe.edu.cibertec.elevatechApp.Sesion.token(pe.edu.cibertec.elevatechApp.ElevaTechApplication.instancia)
+            val pedido = cadena.request().newBuilder()
+            if (token.isNotBlank()) pedido.header("Authorization", "Bearer " + token)
             cadena.proceed(pedido.build())
         }
-        .connectTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()

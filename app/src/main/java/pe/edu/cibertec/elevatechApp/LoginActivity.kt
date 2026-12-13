@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import pe.edu.cibertec.elevatechApp.databinding.ActivityLoginBinding
+import pe.edu.cibertec.elevatechApp.db.OrdenDao
 import pe.edu.cibertec.elevatechApp.retrofit.ClienteElevaTechRetrofit
 import pe.edu.cibertec.elevatechApp.retrofit.request.LoginRequest
 import pe.edu.cibertec.elevatechApp.retrofit.response.LoginResponse
@@ -32,7 +33,7 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val systemBars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime()
+                        WindowInsetsCompat.Type.ime()
             )
             view.setPadding(
                 margen + systemBars.left, margen + systemBars.top,
@@ -43,6 +44,7 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
         ViewCompat.requestApplyInsets(binding.root)
         binding.btnIngresar.setOnClickListener(this)
     }
+
     override fun onClick(v: View?) {
         if (v?.id == R.id.btnIngresar) {
             validarLogin()
@@ -58,6 +60,7 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
         }
         iniciarSesion(usuario, clave)
     }
+
     private fun iniciarSesion(usuario: String, clave: String) {
         binding.btnIngresar.isEnabled = false
         binding.pbCarga.visibility = View.VISIBLE
@@ -78,6 +81,7 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
             }
         })
     }
+
     private fun procesarRespuesta(response: Response<LoginResponse>) {
         if (response.code() == 401) {
             mostrarMensaje("Usuario o clave incorrectos")
@@ -97,28 +101,38 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
             mostrarMensaje("No se pudo iniciar sesión: la respuesta no trae el técnico.")
             return
         }
+        val ultimoTecnico = Sesion.ultimoIdTecnico(this)
+        if (ultimoTecnico != -1 && ultimoTecnico != idTecnico) {
+            OrdenDao(this).limpiarDatosDeOtroTecnico()
+        }
         Sesion.guardar(this, idTecnico, datos.nombre ?: "", datos.token ?: "")
+        Sesion.marcarActualizacionPendiente(this)
         Sincronizador.programar(this)
         irAHome()
     }
+
     private fun finalizarCarga() {
         binding.btnIngresar.isEnabled = true
         binding.pbCarga.visibility = View.GONE
     }
+
     private fun mostrarMensaje(mensaje: String) {
         Toast.makeText(this, mensaje, Toast.LENGTH_SHORT).show()
     }
+
     private fun irAHome() {
         val intent = Intent(this, HomeActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(intent)
         finish()
     }
+
     override fun onDestroy() {
         request?.cancel()
         request = null
         super.onDestroy()
     }
+
     companion object {
         private const val ROL_TECNICO = "tecnico"
     }
